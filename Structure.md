@@ -372,6 +372,38 @@ baseline(21개) vs final(21+4개, 25개)을 같은 fold 안에서 10회 반복 �
   - `run_stability_check()` 기본값을 `{"remaining_candidates": CANDIDATE_DERIVED_FEATURES}`(아직 SCHEMA 미등록인 9개 묶음)로 변경.
   - `main.py::ABLATION_STABILITY_FEATURE_SETS`도 동일하게 `{"remaining_candidates": CANDIDATE_DERIVED_FEATURES}`로 교체(9개 중 일부가 단일 실행의 우연 때문에 탈락한 건 아닌지 재검증하는 용도로 의미 변경).
 
+#### URL 신뢰 여부 노이즈(15%p) 적용 후 파생 feature 재선별 (2026-11-29, N=100,000)
+
+배경: `NORMAL/PHISHING_IS_RELIABLE_URL`을 1.0/0.0 → 0.85/0.15로 바꾸고 URL 관련 sophistication 3개를 재확정한 뒤(아래 "URL 신뢰 여부 노이즈(15%p) 주 설정 전환" 참고), 파생 feature 4개 확정이 이 데이터에서도 유지되는지 재확인. 확정 4개 중 `structural_phishing_score`가 `is_reliable_url`을 입력으로 쓰므로 재검증 필요.
+
+**① `-m ablation`(단일 70/30 split)**: baseline은 SCHEMA 등록분(원본+확정 파생 4개, 23개), 비교 대상은 미등록 후보 9개.
+
+- 다중공선성(0.8) 제거: `is_high_risk_number_type`(↔`suspicious_unreg_number_combo` 0.99), `is_rapid_s2c_contact`(↔`cross_channel_urgency_score` 0.86). 누수 플래그 없음.
+- permutation importance > 0으로 **새로 통과한 후보 3개**(이전 실행에서는 9개 전부 탈락): `is_malicious_bait_sms`(+0.0076), `urgency_path`(+0.0012), `cross_channel_urgency_score`(+0.0004). 탈락: `unreg_sender_with_url`/`has_any_msg_bait`/`suspicious_unreg_number_combo`/`is_zero_gap_repeat`.
+- 같은 실행에서 확정 4개의 permutation importance: `cold_contact` +0.0320, `structural_phishing_score` +0.0230, `repeat_pressure_intensity` +0.0003, **`is_sms_initiated_unreg` −0.0007(≤0)**.
+- 원본 `is_reliable_url`이 **−0.0016**으로 나옴 — 노이즈가 들어가면서 URL 정보를 "비신뢰 또는 앱설치"로 묶은 파생 feature(`structural_phishing_score`, 후보 `is_malicious_bait_sms`)가 그 역할을 흡수한 것으로 보임(단일 split 값이라 최종 모델 permutation으로 재확인 필요).
+
+| 구성(test_set) | precision | recall | f1 | PR-AUC |
+| --- | --- | --- | --- | --- |
+| baseline(23개) | 0.9797 | 0.9325 | 0.9555 | 0.9794 |
+| full(+후보 9개 중 다중공선성 생존 7개 포함 32개) | 0.9732 | 0.9325 | 0.9524 | 0.9788 |
+| final(+새 통과 3개, 26개) | 0.9735 | 0.9453 | 0.9592 | 0.9792 |
+
+**② K=10 안정성 재검증(`run_stability_check()`, 같은 fold에서 baseline과 비교)**: 실행은 `feature_sets={"new3": [3개], "bait_only": ["is_malicious_bait_sms"]}`로 직접 호출(`main.py::ABLATION_STABILITY_FEATURE_SETS`는 수정하지 않음).
+
+| 구성 | precision | recall | f1 mean(sem) | PR-AUC mean(sem) | diff(f1 / PR-AUC) |
+| --- | --- | --- | --- | --- | --- |
+| baseline(23개) | 0.9780 | 0.9316 | 0.9541(0.0039) | 0.9769(0.0023) | — |
+| + new3(26개) | 0.9789 | 0.9316 | 0.9546(0.0036) | 0.9762(0.0023) | +0.0005 / −0.0007 |
+| + bait_only(24개) | 0.9828 | 0.9277 | 0.9544(0.0038) | 0.9766(0.0024) | +0.0003 / −0.0003 |
+
+두 조합 모두 diff가 SEM의 1/5 수준 → **baseline과 통계적으로 구별 안 됨**. ①의 f1 +0.004(test 피싱 약 311건 중 4건)는 단일 split 노이즈. permutation이 0에 가까운 후보(`urgency_path`, `cross_channel_urgency_score`)는 위 "재실행 시 결과가 달라지는 현상"과 같이 실행 노이즈만으로 0을 넘나들 수 있는 수준.
+
+**최종 결정: 기존 확정 4개 유지(SCHEMA 변경 없음)**. 새 후보를 넣어도 성능 이득이 없고, `is_malicious_bait_sms`는 `structural_phishing_score`와 같은 URL 정보(비신뢰/앱설치)를 다시 묶은 것이라 추가 정보가 거의 없음. Track B 12개 / Track C 19개 구성 그대로.
+
+- 논문 2.3절 "permutation > 0이고 성능 저하 없으면 포함" 규칙을 문자 그대로 적용하면 새 3개는 추가 대상이고 `is_sms_initiated_unreg`는 제외 대상이 되므로, 본문에 "노이즈 설정에서 재선별 시 일부 후보의 중요도가 달라졌으나, 10-fold 교차검증에서 성능 차이가 표준오차 범위 안이어서 기존 변수 구성을 유지하였다"는 문장을 추가할 것.
+- 산출물: `feature_selection_results/feature_selection_pipeline.json`(①, 이번 실행으로 덮어씀). ②는 별도 JSON 파일로 저장되지 않음(호출 결과를 직접 출력) — 수치는 이 표가 원본.
+
 #### PR-AUC 계산 방식 분리 및 재검증
 
 - `evaluate(pr_auc_method="average_precision")`을 `feature_ablation.py`(baseline/full/final, baseline/조합 비교 전부)와 `main.py::run_final()`(Track B/C 비교)에 명시 — 직선 보간 편향이 없는 `average_precision_score`가 모델 간 비교에 더 적합하다는 판단.
@@ -489,6 +521,50 @@ CLI 모드가 아니라 `python -X utf8 -m Simulator.Detection.url_reliability_r
 - `cold_contact`는 이전 실행에서 "extreme이 baseline보다 낮게 끝남"이라고 기록했으나, 이번 재실행에서는 반대 방향(extreme 0.0035 > baseline 0.0011)이 나옴 — 값 자체가 노이즈 수준(0.001~0.007)이라 방향을 특정하는 서술은 부정확했고, "작고 불안정해서 유의미한 대체로 보기 어렵다" 정도로만 해석하는 게 맞음.
 
 **결론**: gain만 보면 5개 후보 전부 credit이 옮겨간 것처럼 보이지만, permutation으로 재확인하면 **`msg_number_official_match`/`is_sequential_callers` 2개만 실제 대체가 확인**되고 나머지 3개는 gain의 착시 — 이 결론은 하이퍼파라미터를 기본값으로 바꿔도 재현됨. 또한 baseline에서 gain(0.36)과 permutation(0.29) 모두 `is_reliable_url`을 Track C 21개 중 최상위로 꼽아 "Track C의 우위가 이 가정 하나에 상당히 의존한다"는 그림도 재확인됨. Track C 21개 기준 F1은 baseline 0.9466→extreme 0.8961(약 −5.3%p)로, 전체 feature set 기준(①) 결과와 "mild 단계에서 이미 하락 대부분 발생 후 정체"라는 패턴이 일치함(스코프·하이퍼파라미터 차이로 인한 결론 변화 없음).
+
+---
+
+### URL 신뢰 여부 노이즈(15%p) 주 설정 전환 (2026-11-29)
+
+**배경**: `is_reliable_url`을 정상=신뢰(1.0)/피싱=비신뢰(0.0)로 고정해 생성 규칙 자체가 정답이 됨 → Track C precision 1.0000, 위 stress에서 5%p만 흐려도 미탐 약 2배. 모델이 합성 데이터의 생성 규칙을 그대로 학습했을 우려가 있어 **일정 수준의 노이즈(대칭 15%p)를 넣은 설정을 주 결과로** 제시. 0%p(기존 설정)는 "URL 판별이 완벽할 때의 상한"으로 보조 제시.
+
+**변경 사항**:
+
+- `config.py`: `NORMAL_IS_RELIABLE_URL` 1.0→**0.85**, `PHISHING_IS_RELIABLE_URL` 0.0→**0.15**(대칭 15%p = 위 stress의 `moderate` 레벨과 동일). 근거 주석 갱신.
+- `main.py::DATASET_GEN_VERSION` 2→3(이 config 값은 dataset fingerprint에 포함되지 않아 수동으로 캐시 무효화 필요).
+- `main.py::FINAL_SOPHISTICATION`: URL 관련 3개 재확정(아래 ②).
+- 생성 코드는 URL 신뢰 여부에서 확률값과 무관하게 `random.random()`을 1회 호출하므로, 같은 seed면 **`is_reliable_url` 외의 모든 원본 변수는 노이즈 전후 동일**(Track B 입력 데이터 불변 — ① 사전 점검에서 Track B 수치가 두 레벨에서 완전히 같게 나와 확인). 단 sophistication 재확정(②)으로 최종 데이터셋은 다시 달라짐.
+
+**① 사전 점검 — 노이즈를 넣어도 Track C가 Track B를 앞서는가** (N=100,000, 변경 전 `FINAL_SOPHISTICATION`, B 12개/C 19개, 층화 5-fold, fold 쌍 차이 C−B, `average_precision`. config는 수정하지 않고 `_temporary_config_overrides`로 실행 — 스크립트는 저장소 밖 임시 파일):
+
+| 설정 / 하이퍼파라미터 | Track B f1 / PR-AUC / FN | Track C f1 / PR-AUC / FN | C−B f1 | C−B PR-AUC | C−B recall | C−B FN |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0%p / 기본 | 0.9400 / 0.9645 / 15.4 | 0.9756 / 0.9898 / 6.8 | +0.0355(6.8×SEM) | +0.0253(5.3×) | +0.0432(4.4×) | −8.6(4.4×) |
+| 0%p / 튜닝값(구) | 0.9394 / 0.9674 / 14.2 | 0.9721 / 0.9908 / 6.4 | +0.0327(9.4×) | +0.0234(6.1×) | +0.0392(3.0×) | −7.8(3.0×) |
+| **15%p / 기본** | 0.9400 / 0.9645 / 15.4 | 0.9571 / 0.9789 / 11.0 | +0.0171(2.7×) | **+0.0145(8.8×)** | +0.0221(2.3×) | −4.4(2.3×) |
+| **15%p / 튜닝값(구)** | 0.9394 / 0.9674 / 14.2 | 0.9510 / 0.9803 / 11.8 | +0.0116(1.9×) | **+0.0129(13.2×)** | +0.0121(0.9×) | −2.4(0.9×) |
+
+해석: 15%p에서도 **PR-AUC 우위는 견고**(SEM의 9~13배). 반면 recall/FN 우위는 줄어들고 하이퍼파라미터에 따라 SEM 안으로 들어감 → 논문의 "모든 지표에서 우수, 특히 재현율 향상으로 미탐 감소" 서술은 PR-AUC 중심으로 조정 필요. 0%p 대비 C−B 차이의 약 절반이 URL 생성 규칙에서 나온 것으로 볼 수 있음. Track C precision은 15%p에서 약 0.96~0.97(1.0 아님).
+
+**② URL 관련 sophistication 재확정** (`-m each_sen`, 나머지 mid 고정, 기본 하이퍼파라미터, 15%p 적용. 판정 규칙은 기존과 동일 — README의 `repeat_gap` 사례처럼 F1 차이가 SEM을 넘으면 채택, 경계면 K=10):
+
+| 파라미터 | K | low f1 / PR-AUC | mid f1 / PR-AUC | high f1 / PR-AUC | 결정(기존→변경) |
+| --- | --- | --- | --- | --- | --- |
+| `url_rate` | 5 | 0.9327±0.0040 / 0.9583 | 0.9183±0.0032 / 0.9535 | 0.9201±0.0054 / 0.9595 | 경계 → K=10 |
+| `url_rate` | 10 | **0.9365**±0.0050 / 0.9588 | 0.9122±0.0054 / 0.9534 | 0.9217±0.0043 / 0.9589 | mid → **low** (f1 low>high>mid, PR-AUC low≈high) |
+| `app_install` | 5 | 0.9063±0.0060 / 0.9510 | 0.9183±0.0032 / 0.9535 | 0.9231±0.0048 / 0.9556 | 경계(이전 선택 low가 최하위로 역전) → K=10 |
+| `app_install` | 10 | 0.9101±0.0055 / 0.9512 | 0.9122±0.0054 / 0.9534 | **0.9212**±0.0054 / 0.9543 | low → **high** (f1 high>mid>low, PR-AUC SEM 안) |
+| `msg_official_match` | 5 | 0.9167±0.0056 / 0.9546 | 0.9183±0.0032 / 0.9535 | 0.9181±0.0047 / 0.9542 | high → **mid** (세 단계 모두 SEM 안) |
+
+- 민감도 분석 기준값(전부 mid) f1이 0.9555(논문 3.4절) → 0.9183(K=5)로 하락 — URL 노이즈 효과. 논문 3.4절 첫 문단 수치 갱신 필요.
+- 유의점: 민감도 분석은 성능이 높은 생성 파라미터를 고르는 방식이라 데이터를 "맞히기 쉬운" 쪽으로 미는 경향이 있음(특히 `url_rate` low = 정상 문자의 URL 노출 감소 → 노이즈 효과 일부 상쇄 가능). 기존 방법론과의 일관성을 위해 규칙대로 확정(선택지 A)했고, `url_rate`의 영향은 3.4절 stress(0/5/15/30/50%p)로 별도 제시.
+- 산출물: `sensitivity_results/url_rate.json`, `app_install.json`, `msg_official_match.json`, `url_rate_k10.json`, `app_install_k10.json`.
+
+**③ 파생 feature 재선별**: 위 `Detection/feature_ablation.py`의 "URL 신뢰 여부 노이즈(15%p) 적용 후 파생 feature 재선별" 참고 — 기존 4개 유지.
+
+**남은 단계**: ④ Optuna 재튜닝(`-m tune`, XGBoost vs LightGBM) → ⑤ `-m final`/`-m calib_compare`(Track B/C, 확률 보정) → ⑥ `eval_confidence`/`permutation_gamma`/`plot_curve`/`measure_model_cost`/`url_reliability_recheck`(15%p 기준으로 3.4절 재서술).
+
+> **주의**: 아래 "최종 학습 결과 (`-m final`)", "confidence calibration의 적용 여부", "측정 결과"(모델 크기·연산량)와 위 permutation 관련 수치는 **노이즈 적용 전(0%p) 설정 기준**임. ⑤·⑥ 완료 후 갱신 예정.
 
 ---
 

@@ -1,0 +1,10 @@
+# Python 3.10.6 기준. 설치: pip install -r requirements.txt
+numpy==2.2.6
+pandas==2.3.3
+pyarrow==25.0.1        # DataSet/final_dataset.parquet 읽기·쓰기
+scikit-learn==1.7.2
+xgboost==3.2.0
+lightgbm==4.7.0
+optuna==5.0.0
+matplotlib==3.10.9
+shap==0.49.1           # feature_ablation.py

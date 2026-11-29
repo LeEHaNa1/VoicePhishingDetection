@@ -60,7 +60,9 @@ PERMUTATION_N_REPEATS = 10
 # 위 파라미터 값은 그대로인 경우)는 자동으로 감지가 안 되므로, 그럴 때 이 숫자를 수동으로 올려야 dataset을 재사용하지 않고 강제로 다시 생성함.
 # 2026-09-19: add_candidate_features()를 generate_final_dataset()에 연결(파생 feature 4개 포함)
 #             하면서 1 -> 2로 올림 -> 기존(파생 feature 미포함) 캐시가 재사용되지 않고 새로 생성됨.
-DATASET_GEN_VERSION = 2
+# 2026-11-29: config.py의 NORMAL/PHISHING_IS_RELIABLE_URL을 1.0/0.0 -> 0.85/0.15(대칭 15%p 노이즈)로
+#             바꾸면서 2 -> 3으로 올림(이 config 값은 fingerprint에 포함되지 않아 자동 감지 안 됨).
+DATASET_GEN_VERSION = 3
 
 # 최종 dataset 생성 시 각 feature에 적용할 sophistication. 
 # 민감도 분석(필요 시 K=10/stress 모드로 재검증까지 거쳐) 결과로 확정한 값.
@@ -71,10 +73,10 @@ FINAL_SOPHISTICATION = {
     config.SOPH_REPEAT_CONTACT: "mid",
     config.SOPH_NUM_IN_MSG: "mid",           # stress 모드로 재검증
     config.SOPH_INNER_NUM_DIFFERS: "mid",
-    config.SOPH_MSG_OFFICIAL_MATCH: "high",
+    config.SOPH_MSG_OFFICIAL_MATCH: "mid",   # 2026-11-29 URL 노이즈(15%p) 후 재검증: high -> mid (K=5 세 단계 모두 SEM 안)
     config.SOPH_SMS_TO_CALL_GAP: "mid",      # K=10 재검증 완료
-    config.SOPH_URL_RATE: "mid",             # stress 모드로 재검증
-    config.SOPH_APP_INSTALL: "low",
+    config.SOPH_URL_RATE: "low",             # 2026-11-29 URL 노이즈(15%p) 후 K=10 재검증: mid -> low (F1 low>high>mid, PR-AUC low≈high)
+    config.SOPH_APP_INSTALL: "high",         # 2026-11-29 URL 노이즈(15%p) 후 K=10 재검증: low -> high (F1 high>mid>low, PR-AUC SEM 안)
     config.SOPH_SEQUENTIAL_CALLERS: "mid",
     config.SOPH_SMS_TO_CALL: "high",
 }
