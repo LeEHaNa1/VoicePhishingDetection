@@ -560,15 +560,178 @@ CLI 모드가 아니라 `python -X utf8 -m Simulator.Detection.url_reliability_r
 - 유의점: 민감도 분석은 성능이 높은 생성 파라미터를 고르는 방식이라 데이터를 "맞히기 쉬운" 쪽으로 미는 경향이 있음(특히 `url_rate` low = 정상 문자의 URL 노출 감소 → 노이즈 효과 일부 상쇄 가능). 기존 방법론과의 일관성을 위해 규칙대로 확정(선택지 A)했고, `url_rate`의 영향은 3.4절 stress(0/5/15/30/50%p)로 별도 제시.
 - 산출물: `sensitivity_results/url_rate.json`, `app_install.json`, `msg_official_match.json`, `url_rate_k10.json`, `app_install_k10.json`.
 
+**②-2 `url_rate` stress 재실행(`-m stress`, 2026-12-01, 15%p 적용, 나머지 mid 고정, K=5)** — `sensitivity_results/stress_url_rate.json`(0%p 결과를 덮어씀). `url_rate`가 mid→low로 바뀌어 논문 2.2.3절 "스트레스 분석 후 MID를 유지하였다"가 더 이상 맞지 않고, 3.4절 첫 문단 수치도 0%p 기준이라 재실행.
+
+| `NORMAL_IS_URL_IN_MSG` | f1 | PR-AUC | recall | precision | FN(fold 평균) |
+| --- | --- | --- | --- | --- | --- |
+| 0.05 (very_low) | 0.9235±0.0091 | 0.9571±0.0086 | 0.9021 | 0.9466 | 19.6 |
+| **0.10 (low, 최종 채택)** | **0.9334**±0.0030 | 0.9586±0.0041 | 0.8994 | 0.9703 | 20.2 |
+| 0.30 (baseline = mid) | 0.9213±0.0040 | 0.9550±0.0039 | 0.8906 | 0.9547 | 21.6 |
+| 0.50 (high) | 0.9228±0.0049 | 0.9601±0.0026 | 0.9033 | 0.9433 | 19.2 |
+| 0.70 (very_high) | 0.9216±0.0057 | 0.9585±0.0039 | 0.8932 | 0.9520 | 21.2 |
+| 0.90 (extreme) | 0.9158±0.0059 | 0.9594±0.0031 | 0.8814 | 0.9535 | 23.4 |
+
+- 범위 f1 0.916~0.933, PR-AUC 0.955~0.960 — 급격한 붕괴 없음. 이전(0%p) f1 0.949~0.962, PR-AUC 0.975~0.989 대비 전체 수준은 낮아졌지만 f1 변동 폭은 약 0.018로 비슷(이전 0.013).
+- 최종 채택값 0.10이 f1 최고 → ②의 low 채택과 일치.
+- 논문 반영: 2.2.3절은 "스트레스 분석으로 성능이 급격히 떨어지지 않음을 확인하였다"로(“MID 유지” 삭제), 3.4절 첫 문단은 위 범위로 수정.
+
 **③ 파생 feature 재선별**: 위 `Detection/feature_ablation.py`의 "URL 신뢰 여부 노이즈(15%p) 적용 후 파생 feature 재선별" 참고 — 기존 4개 유지.
 
-**남은 단계**: ④ Optuna 재튜닝(`-m tune`, XGBoost vs LightGBM) → ⑤ `-m final`/`-m calib_compare`(Track B/C, 확률 보정) → ⑥ `eval_confidence`/`permutation_gamma`/`plot_curve`/`measure_model_cost`/`url_reliability_recheck`(15%p 기준으로 3.4절 재서술).
+**최종 데이터셋 변화**: 위 설정으로 `DataSet/final_dataset.*` 재생성(meta `version: 3`). 피싱 994건(0.99%) → **1,038건(1.04%)**. 피싱 확률 설정이 바뀐 것이 아니라, `url_rate` low로 정상 사건의 URL 관련 `random.random()` 호출 횟수가 줄어 같은 seed에서도 이후 난수 흐름이 밀린 결과(기댓값 1,000건 대비 +1.4σ, "피싱 약 1%" 서술은 유효). 이 때문에 **최종 데이터에서는 Track B 입력도 이전과 달라짐**(① 사전 점검에서 B가 불변이었던 것과 다름). test_set 피싱 298건 → **311건**.
 
-> **주의**: 아래 "최종 학습 결과 (`-m final`)", "confidence calibration의 적용 여부", "측정 결과"(모델 크기·연산량)와 위 permutation 관련 수치는 **노이즈 적용 전(0%p) 설정 기준**임. ⑤·⑥ 완료 후 갱신 예정.
+**④ Optuna 재튜닝(`-m tune`, 2026-11-30)** — `optuna_results/best_params.json`:
+
+| | 이전(0%p) | 15%p |
+| --- | --- | --- |
+| val PR-AUC XGBoost / LightGBM | 0.9941 / 0.9935 | **0.9689 / 0.9685** |
+| Lift@Top1% XGBoost / LightGBM | 96.40 / 97.84(LightGBM 우위) | 91.72 / 91.03(**XGBoost 우위**) |
+| winner | XGBoost | **XGBoost(유지)** |
+
+XGBoost 하이퍼파라미터: `max_depth` 4→**3**, `n_estimators` 101→**394**, `learning_rate` 0.085→0.032, `min_child_weight` 26.2→44.1, `scale_pos_weight` 130.6→**82.3**(실제 neg/pos 95.2보다 낮음), `reg_alpha` 4.14→0.22, `subsample`/`colsample_bytree` 0.69/0.64→0.86/0.57. fANOVA 중요도 1위 `max_depth`→`learning_rate`. 해석: URL이라는 결정적 단서가 흐려지면서 얕은 트리를 작은 학습률로 많이 쌓아 약한 신호를 합치는 구조로 이동.
+
+- 재현성: 중간에 멈춘 별도 실행에서도 XGBoost 최고값 0.9687(trial 27), 하이퍼파라미터 형태 동일.
+- 논문 2.4절의 채택 이유("하이퍼파라미터 조합에 따른 성능 하락이 LightGBM보다 작아서")는 이전 탐색 기준 → "PR-AUC와 Lift 모두 XGBoost가 근소하게 높아"로 수정 필요.
+
+**⑤ 최종 학습(`-m final`) + α/β/γ 비교(`-m calib_compare`, 2026-12-01)** — test 30,000건(피싱 311건). `-m final` 출력은 사용자 실행분과 재실행분이 소수점 끝자리까지 완전히 일치(같은 PC 기준 재현 확인). FN/FP는 confusion matrix 또는 precision·recall에서 계산.
+
+| Track / 버전 | threshold | precision | recall | f1 | PR-AUC | Lift@Top5% | FN / FP |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| B α(원본) | 0.9318 | 0.9503 | 0.9228 | 0.9364 | 0.9643 | 19.68 | 24 / 15 |
+| B β(보정 전) | 0.9364 | 0.9595 | 0.9132 | 0.9357 | 0.9597 | 19.55 | 27 / 12 |
+| **B γ(보정 후, 주 결과)** | 0.3537 | 0.9627 | 0.9132 | 0.9373 | 0.9544 | 19.61 | **27 / 11** |
+| C α(원본) | 0.9231 | 0.9866 | 0.9453 | 0.9655 | 0.9846 | 19.94 | 17 / 4 |
+| C β(보정 전) | 0.9125 | 0.9800 | 0.9453 | 0.9624 | 0.9837 | 19.94 | 17 / 6 |
+| **C γ(보정 후, 주 결과)** | 0.4286 | 0.9487 | 0.9518 | 0.9502 | 0.9794 | 19.87 | **15 / 16** |
+
+| 비교 | Track | precision | recall | f1 | PR-AUC |
+| --- | --- | --- | --- | --- | --- |
+| β−α(데이터 축소 효과) | B | +0.0091 | −0.0096 | −0.0006 | −0.0046 |
+| β−α(데이터 축소 효과) | C | −0.0066 | 0.0000 | −0.0032 | −0.0009 |
+| γ−β(calibration 효과) | B | +0.0033 | 0.0000 | +0.0015 | −0.0053 |
+| γ−β(calibration 효과) | C | **−0.0313** | +0.0064 | **−0.0121** | −0.0043 |
+
+해석:
+
+- Track C precision 1.0000 → **0.9487**. 생성 규칙을 그대로 학습한다는 우려 해소.
+- **γ 기준 C−B**: precision −0.0140, recall +0.0386, f1 +0.0129, PR-AUC **+0.0250**, Lift +0.26, FN 27→15(−12), FP 11→16(+5). 이전(0%p) C−B는 precision +0.0144, recall +0.0537, f1 +0.0351, PR-AUC +0.0162.
+- **α·β 기준으로는 C가 모든 지표에서 우위**(β: precision +0.0205, recall +0.0321, f1 +0.0267, PR-AUC +0.0240). γ에서 precision이 B보다 낮아지는 것은 구조적 신호 때문이 아니라 보정 단계에서 생긴 현상.
+- **Track C에서 calibration이 탐지 성능을 깎음**(이전에는 C f1 +0.0070). FP 6→16, FN 17→15. 원인 추정: 등위 회귀가 확률을 소수의 값으로 묶고(아래 ⑥ — C는 17개), F1 최대 임계값이 그중 하나인 **0.4285714 = 3/7**(보정용 데이터에서 7건 중 3건이 피싱인 구간)에 걸려 그 구간 사건이 한꺼번에 피싱 판정됨. 단일 split의 10건 차이라 일관성은 K-fold로 확인 필요.
+- B의 PR-AUC가 0.9695→0.9544로 떨어진 것은 URL과 무관(B는 URL 미사용) — 데이터셋 재생성·새 하이퍼파라미터·단일 split 변동 영향. ① 사전 점검(5-fold)에서 B PR-AUC는 0.9645~0.9674. 단일 split은 C−B 차이를 과장할 수 있음(recall 차이 +0.039 vs 사전 점검 K-fold +0.012~0.022) → 논문에는 K-fold 평균±SEM을 보조로 제시 권장.
+- gain 기준으로는 C에서 `is_reliable_url`이 여전히 1위(γ 0.2525)지만 permutation(γ)은 0.0018로 하위권 — gain과 permutation이 크게 어긋나는 사례.
+
+permutation importance(γ, `calib_compare` 산출 — 보고용 그림 3은 `permutation_gamma`로 확정 예정):
+
+| 순위 | Track B | 값 | Track C | 값 |
+| --- | --- | --- | --- | --- |
+| 1 | `number_type` | 0.4742 | `number_type` | 0.1641 |
+| 2 | `sms_to_call_gap` | 0.1495 | `sms_to_call_gap` | 0.0642 |
+| 3 | `hour_bucket` | 0.0599 | `repeat_gap` | 0.0277 |
+| 4 | `repeat_gap` | 0.0529 | `msg_number_official_match` | 0.0260 |
+| 5 | `is_sequential_callers` | 0.0379 | `hour_bucket` | 0.0256 |
+| 6 | `has_prior_history` | 0.0205 | `is_sequential_callers` | 0.0159 |
+| 7 | `cold_contact` | 0.0198 | `cold_contact` / `structural_phishing_score` | 0.0082 / 0.0082 |
+| — | | | `is_reliable_url` | 0.0018(이전 1위 0.1163) |
+
+→ Track C의 구조적 신호 기여는 `is_reliable_url`에서 `msg_number_official_match`(4위)·`structural_phishing_score`로 이동(위 stress 재검증에서 본 "진짜 대체"와 같은 방향).
+
+**결정(선택지 A)**: γ(보정 후)를 주 결과로 유지하고, Track C에서 보정이 오탐을 늘린 절충을 3.3절에 그대로 보고. (B안 = 탐지 성능은 β로 비교하고 보정은 ECE/Brier로만 평가하는 방식은 채택하지 않음.)
+
+**⑥-1 확률 보정 지표(`eval_confidence`, 2026-12-01)** — `calibration_results/confidence_metrics.json`, `tail_reliability_diagram.png`(논문 그림 4 교체용):
+
+| 지표 | Track B 보정 전 → 후 | Track C 보정 전 → 후 | 이전(0%p) |
+| --- | --- | --- | --- |
+| Quantile ECE | 0.02544 → **0.00050**(약 51배↓) | 0.01446 → **0.00043**(약 33배↓) | B 0.02615→0.0002, C 0.01264→0.00007 |
+| Brier score | 0.00734 → 0.00121 | 0.00409 → 0.00068 | B 0.00677→0.00081, C 0.00236→0.00035 |
+| Log loss | 0.0344 → 0.0066 | 0.0192 → 0.0042 | |
+| 평균 예측확률(실제 0.0104) | 0.0358 → 0.0108 | 0.0248 → 0.0107 | |
+| 서로 다른 확률값 수 | 5,580 → **31** | 8,689 → **17** | |
+
+- 보정 효과는 여전히 큼(보정 전 평균 예측이 실제의 B 약 3.5배, C 약 2.4배 → 보정 후 일치). 꼬리 구간에서 보정 전은 상위 1~2%에 0.66(B)/0.54(C)를 줬으나 실제 피싱 비율은 약 4.7%/4.3%.
+- **한계**: 등위 회귀 출력이 B 31개, C 17개 값뿐 → Track C는 사건의 86%가 확률≈0. quantile 10분위가 동률로 묶여 C는 구간 2개, B는 3개만 남아 **ECE가 낮게 나오기 쉬움**. 꼬리 구간 기준으로 보면 보정 후도 대체로 맞지만 C의 1~2% 구간은 예측 0.083 vs 실제 0.047(약 1.8배). 이 계단 구조가 ⑤의 FP 증가 원인과 같음(B보다 값이 적은 C에서 두드러짐).
+- 두 Track 모두 피싱 1건이 확률≈0을 받음(어떤 임계값으로도 못 잡는 미탐).
+
+**⑥-2 모델 크기·연산량(`measure_model_cost`, 2026-12-01, 같은 측정 환경)** — `model_cost_results/model_cost.json`, `model_cost_table.md`:
+
+| 모델 | 트리 / 깊이 | 노드 | 크기(UBJ, FP32) | 1회 추론 연산량(평균, 범위) | 추론 시간(보정기 포함, 1 thread) |
+| --- | --- | --- | --- | --- | --- |
+| XGBoost B | 394 / 3 | 4,996(내부 2,301+리프 2,695) | 0.423MB (이전 0.138) | 1.55×10³ (1,440~1,580) (이전 4.88×10²) | 3.299 ± 0.915 ms |
+| **XGBoost C** | 394 / 3 | 4,780(내부 2,193+리프 2,587) | **0.414MB** (이전 0.121) | **1.53×10³** (1,396~1,580) (이전 4.65×10²) | 3.690 ± 0.955 ms |
+| LightGBM B(참고) | 742 | 9,052 | 0.617MB(텍스트) | 2.96×10³ | 4.052 ± 1.867 ms |
+| LightGBM C(참고) | 742 | 9,222 | 0.627MB(텍스트) | 2.96×10³ | 3.033 ± 0.869 ms |
+
+- 트리 수 증가(101→394)로 크기·연산량 약 3.3배. 입력 길이 의존성 없음은 그대로.
+- **논문 표 8 결론 변화**: Track C(0.414MB)가 LSTM[3](0.362MB)보다 약간 큼 → 3.5절 "내용 기반 모델보다 작고", 1.3절 "더 작은 모델로 동작할 수 있다" 수정 필요. KoBERT(351.7MB)·VishGPT(약 342.6MB)보다는 약 830~850배 작고, 연산량이 통화 길이와 무관하게 고정이라는 점은 유지.
+- 크기를 줄이려고 트리 수를 제한해 재튜닝하는 것은 하지 않음(크기에 맞춰 하이퍼파라미터를 사후 선택하는 셈이라 이번 피드백과 같은 종류의 비판 대상).
+
+**⑥-3 permutation importance(`permutation_gamma`, 2026-12-01, γ, test_set, average_precision, n_repeats=10)** — `permutation_results/`(json/csv/md/`permutation_gamma_top7.png` = 논문 그림 3 교체용). 값은 ⑤ `calib_compare`의 γ permutation과 정확히 일치.
+
+| 순위 | Track B | γ 평균(표준편차) | Track C | γ 평균(표준편차) |
+| --- | --- | --- | --- | --- |
+| 1 | `number_type` | 0.4742(0.0188) | `number_type` | 0.1641(0.0099) |
+| 2 | `sms_to_call_gap` | 0.1495(0.0090) | `sms_to_call_gap` | 0.0642(0.0037) |
+| 3 | `hour_bucket` | 0.0599(0.0051) | `repeat_gap` | 0.0277(0.0038) |
+| 4 | `repeat_gap` | 0.0529(0.0056) | `msg_number_official_match` | 0.0260(0.0055) |
+| 5 | `is_sequential_callers` | 0.0379(0.0020) | `hour_bucket` | 0.0256(0.0027) |
+| 6 | `has_prior_history` | 0.0205(0.0047) | `is_sequential_callers` | 0.0159(0.0017) |
+| 7 | `cold_contact` | 0.0198(0.0044) | `cold_contact` | 0.0082(0.0027) |
+| 8 | `in_contacts` | 0.0101(0.0025) | `structural_phishing_score` | 0.0082(0.0018) |
+| — | | | `inner_num_differs`(10위) / `is_reliable_url`(12위) | 0.0041 / 0.0018 |
+
+- Track C 1위가 `is_reliable_url`(이전 0.1163) → `number_type`. 구조적 신호의 기여는 `msg_number_official_match`(4위)·`structural_phishing_score`(8위)·`inner_num_differs`(10위)로 이동, URL 원본 변수(`is_reliable_url`/`is_url_in_msg`/`has_appinstall_link`)는 ≈0 → URL 신뢰 여부가 흐려지자 문자 내 전화번호 구조에 더 의존(위 stress 재검증의 "진짜 대체" 판정과 같은 방향).
+- 1위/2위 비: B 약 3.2배, C 약 2.6배. C는 모든 변수의 값이 B보다 작음(하나를 섞어도 다른 변수가 보완) → "판단 근거 분산" 주장은 약해졌지만 유지 가능.
+- 파생 변수(논문 3.2절): `cold_contact` B·C 모두 7위(이전 7/5위). **`structural_phishing_score`가 C에서 8위(0.0082±0.0018)로 기여** — 초안의 "문자 구조 위험 점수는 0에 가깝다" 서술 수정 필요. `repeat_pressure_intensity`/`is_sms_initiated_unreg`는 여전히 ≈0.
+- 그림은 상위 7개만 그려 C의 `structural_phishing_score`(8위, 7위와 동값)가 빠짐 — 본문에서 언급하려면 상위 8개로 확장 고려.
+- 출력의 "α 재현 match_4dp: False"는 스크립트에 하드코딩된 0%p 보고값과 비교한 결과라 정상(설정 변경으로 다를 수밖에 없음).
+
+**⑥-4 학습 곡선(`plot_curve`, 2026-12-01)** — `plot_results/`(Track B/C × raw/calibrated × learning curve/cumulative lift, 8개). 논문 그림 2 = `learning_curve_trackC_calibrated.png`. 수치는 파일로 저장되지 않아 아래는 그림에서 읽은 근사값.
+
+| Track C(보정 후) 학습 크기 | Train PR-AUC | Test PR-AUC | 격차 |
+| --- | --- | --- | --- |
+| 약 5,000 | 0.997 | 0.954 | 약 0.043 |
+| 약 25,000 | 0.991 | 0.975 | 약 0.016 |
+| 약 49,000(최종) | 0.988 | 0.979 | 약 0.009 |
+
+- 격차가 줄어드는 추세는 유지되지만, 이전(0%p) 그림처럼 끝에서 train·test가 만나지는(둘 다 약 0.986) 형태는 아니고 약 0.009 격차가 남으며 test가 완만히 상승 중 → 논문 2.5절 "과적합되지 않았음을 확인"은 "격차가 약 0.04→0.01로 줄어 크게 과적합되지 않음" 정도로 완화.
+- Track B(보정 후): 최종 train 약 0.973 / test 약 0.954, 격차 약 0.018.
+- 두 Track 모두 약 20,000 지점에서 train이 일시 하락 — 같은 위치라 해당 크기의 학습 부분집합 구성 영향으로 추정(본문 언급 불필요).
+
+**⑥-5 URL 신뢰 여부 노이즈 수준별 재검증(`url_reliability_recheck`, 2026-12-01)** — `url_reliability_recheck_results/url_reliability_recheck.json`, `sensitivity_results/stress_is_reliable_url_trackC.json`(둘 다 이번 실행으로 덮어씀; 이전 값은 위 "`is_reliable_url` stress 재검증 결과" 표에 보존). 조건: Track C **19개**(이전 21개 — `is_global`/`sms_to_call` 제외 반영), sophistication 전부 mid, 기본 하이퍼파라미터. 레벨 이름의 "baseline"은 이제 0%p(상한)를 뜻함.
+
+| 노이즈(레벨) | f1 | PR-AUC | recall | FN(fold 평균) | 15%p 대비 f1 |
+| --- | --- | --- | --- | --- | --- |
+| 0%p (baseline, 상한) | 0.9566±0.0032 | 0.9767±0.0013 | 0.9372 | 12.4 | +0.040 |
+| 5%p (mild) | 0.9272±0.0041 | 0.9625±0.0019 | 0.8997 | 19.8 | +0.010 |
+| **15%p (moderate, 주 설정)** | **0.9171**±0.0036 | **0.9544**±0.0038 | 0.8865 | 22.4 | — |
+| 30%p (strong) | 0.9147±0.0062 | 0.9484±0.0050 | 0.8764 | 24.4 | −0.002 |
+| 50%p (extreme) | 0.9117±0.0068 | 0.9457±0.0054 | 0.8703 | 25.6 | −0.005 |
+
+- 0%p→15%p: f1 −0.040, FN 12.4→22.4(약 1.8배) → 0%p는 낙관적 상한.
+- **15%p→50%p: f1 차이 −0.002~−0.005로 SEM 안** → 주 설정이 성능 급락 구간에 있지 않음. 실제 오분류 비율이 15%보다 높아도 결과가 크게 나빠지지 않음. 하락 대부분이 첫 5%p에서 발생하는 패턴은 이전과 동일.
+
+permutation importance(단일 split, 2단계):
+
+| feature | 0%p | 5%p | 15%p | 30%p | 50%p |
+| --- | --- | --- | --- | --- | --- |
+| `is_reliable_url` | 0.3101 | 0.0523 | 0.0168 | 0.0021 | 0.0005 |
+| `msg_number_official_match` | 0.0370 | 0.0994 | **0.1419** | 0.1233 | 0.1200 |
+| `is_sequential_callers` | 0.0199 | 0.0295 | 0.0360 | 0.0376 | 0.0416 |
+| `structural_phishing_score` | 0.0082 | 0.0112 | 0.0141 | 0.0231 | 0.0052 |
+| `has_appinstall_link` | 0.0000 | 0.0053 | 0.0070 | 0.0072 | 0.0104 |
+| `cold_contact` | 0.0009 | 0.0051 | 0.0027 | 0.0051 | 0.0063 |
+
+- `msg_number_official_match`가 15%p에서 0%p 대비 약 3.8배로 `is_reliable_url`의 빈자리를 채움(⑥-3 그림 3의 4위와 같은 이야기). `is_sequential_callers`도 단조 증가. 이전 결론("진짜 대체는 2개")이 그대로 재현됨.
+- gain 기준으로는 `is_reliable_url`이 15%p에서도 0.2996으로 높음(permutation 0.0168) → gain 착시 재확인.
+- 논문 3.4절 둘째 문단은 15%p를 기준으로 "0%p는 낙관적 상한, 15%p 이상에서는 평탄"으로 재서술. 이 분석은 sophistication 전부 mid + 기본 하이퍼파라미터라 표 5의 최종 모델 수치와 다름(3.4절 첫 문단 민감도 분석과 같은 조건).
+
+**남은 단계**: (선택, 추후) 최종 설정 K-fold B·C 비교 → 논문 초안 수정.
+
+> **주의**: 아래 "최종 학습 결과 (`-m final`)", "confidence calibration의 적용 여부", `measure_model_cost.py`의 "측정 결과"(2026-11-03)와 위 `is_reliable_url` stress의 permutation 수치는 **노이즈 적용 전(0%p) 설정 기준**임. 15%p 기준 값은 이 섹션의 ④~⑥이 원본.
 
 ---
 
 ### 최종 학습 결과 (`-m final`)
+
+> 2026-12-01: 아래 표는 URL 노이즈 적용 전(0%p) 결과. 현재 주 결과(15%p)는 위 "URL 신뢰 여부 노이즈(15%p) 주 설정 전환"의 ⑤ 참고.
 
 조건: N=100,000, train/test 70/30, 모델 XGBoost. Optuna val PR-AUC는 XGBoost 0.9941 > LightGBM 0.9935. `evaluate(pr_auc_method="average_precision")`. `is_global`(number_type과 100% 중복)/`sms_to_call`(permutation importance≈0) 제외 후 Track B 12개 / Track C 19개로 재학습.
 
@@ -585,6 +748,8 @@ CLI 모드가 아니라 `python -X utf8 -m Simulator.Detection.url_reliability_r
 ---
 
 #### confidence calibration의 적용 여부
+
+> 2026-12-01: 아래 수치는 URL 노이즈 적용 전(0%p) 결과. 현재(15%p) α/β/γ 비교와 ECE/Brier는 위 "URL 신뢰 여부 노이즈(15%p) 주 설정 전환"의 ⑤·⑥-1 참고(Track C는 이번에 calibration이 F1을 낮춤).
 
 α(원본)만으로는 calibration의 효과를 알 수 없으므로, 학습 데이터가 동일하고 calibration 적용 여부만 다른 β(calibration 적용 전)와 γ(calibration 적용 후)를 비교한다(설계는 위 "confidence calibration(α/β/γ 분리)" 참고, 산출: `-m calib_compare` → `calibration_results/final_calibration_compare.json`). 아래 차이표의 모든 값은 **"이후 − 이전"**(γ−β, β−α, γ−α) 방향으로 계산했다.
 
@@ -630,6 +795,8 @@ CLI 모드가 아니라 `python -X utf8 -m Simulator.Detection.url_reliability_r
 - **전처리 시간**: 생성기 출력 형태의 요약 1행 → `add_candidate_features()` → feature 열 선택 → 학습 때와 같은 category 코드북 적용까지.
 
 #### 측정 결과 (2026-11-03, i5-1155G7 / Windows 11 / Python 3.10.6 / xgboost 3.2.0 / lightgbm 4.7.0 / scikit-learn 1.7.2)
+
+> 2026-12-01: 아래 표는 URL 노이즈 적용 전(0%p) 모델 기준. 현재 모델(15%p, 394 trees) 측정값은 위 "URL 신뢰 여부 노이즈(15%p) 주 설정 전환"의 ⑥-2 참고.
 
 | 모델                   | 입력 크기 | 파라미터(노드)                        | 모델 크기 (MB)                                     | 1회 추론 연산량(ops, 평균 / 상한) | 입력 길이에 따라 증가 | 추론 시간(보정기 포함, 1 thread) |
 | ---------------------- | --------- | ------------------------------------- | -------------------------------------------------- | --------------------------------- | --------------------- | -------------------------------- |
