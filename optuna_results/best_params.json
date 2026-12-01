@@ -2,122 +2,122 @@
   "winner": "XGBoost",
   "comparison": {
     "PR-AUC": {
-      "XGBoost": 0.9940925992462692,
-      "LightGBM": 0.9935289691101626,
-      "diff(LightGBM - XGBoost)": -0.0006,
+      "XGBoost": 0.968901808617603,
+      "LightGBM": 0.9684896158933954,
+      "diff(LightGBM - XGBoost)": -0.0004,
       "higher": "XGBoost"
     },
     "Lift@Top1%": {
-      "XGBoost": 96.4,
-      "LightGBM": 97.84,
-      "diff(LightGBM - XGBoost)": 1.44,
-      "higher": "LightGBM"
+      "XGBoost": 91.72,
+      "LightGBM": 91.03,
+      "diff(LightGBM - XGBoost)": -0.69,
+      "higher": "XGBoost"
     },
     "hyperparameter_importance_ranked": {
       "XGBoost": [
         {
           "rank": 1,
-          "param": "max_depth",
-          "importance": 0.2966,
-          "importance_pct": "29.7%"
+          "param": "learning_rate",
+          "importance": 0.3505,
+          "importance_pct": "35.1%"
         },
         {
           "rank": 2,
           "param": "colsample_bytree",
-          "importance": 0.2769,
-          "importance_pct": "27.7%"
+          "importance": 0.2124,
+          "importance_pct": "21.2%"
         },
         {
           "rank": 3,
-          "param": "learning_rate",
-          "importance": 0.1807,
-          "importance_pct": "18.1%"
+          "param": "reg_alpha",
+          "importance": 0.1924,
+          "importance_pct": "19.2%"
         },
         {
           "rank": 4,
-          "param": "subsample",
-          "importance": 0.0947,
-          "importance_pct": "9.5%"
+          "param": "scale_pos_weight",
+          "importance": 0.1485,
+          "importance_pct": "14.8%"
         },
         {
           "rank": 5,
-          "param": "reg_alpha",
-          "importance": 0.08,
-          "importance_pct": "8.0%"
+          "param": "min_child_weight",
+          "importance": 0.0387,
+          "importance_pct": "3.9%"
         },
         {
           "rank": 6,
-          "param": "min_child_weight",
-          "importance": 0.0358,
-          "importance_pct": "3.6%"
+          "param": "subsample",
+          "importance": 0.034,
+          "importance_pct": "3.4%"
         },
         {
           "rank": 7,
-          "param": "scale_pos_weight",
-          "importance": 0.0227,
-          "importance_pct": "2.3%"
+          "param": "max_depth",
+          "importance": 0.0216,
+          "importance_pct": "2.2%"
         },
         {
           "rank": 8,
           "param": "reg_lambda",
-          "importance": 0.0126,
-          "importance_pct": "1.3%"
+          "importance": 0.0019,
+          "importance_pct": "0.2%"
         }
       ],
       "LightGBM": [
         {
           "rank": 1,
-          "param": "min_child_samples",
-          "importance": 0.4852,
-          "importance_pct": "48.5%"
+          "param": "reg_alpha",
+          "importance": 0.3912,
+          "importance_pct": "39.1%"
         },
         {
           "rank": 2,
-          "param": "colsample_bytree",
-          "importance": 0.3208,
-          "importance_pct": "32.1%"
+          "param": "max_depth",
+          "importance": 0.3018,
+          "importance_pct": "30.2%"
         },
         {
           "rank": 3,
-          "param": "subsample",
-          "importance": 0.0563,
-          "importance_pct": "5.6%"
+          "param": "learning_rate",
+          "importance": 0.1112,
+          "importance_pct": "11.1%"
         },
         {
           "rank": 4,
-          "param": "learning_rate",
-          "importance": 0.0514,
-          "importance_pct": "5.1%"
+          "param": "scale_pos_weight",
+          "importance": 0.1057,
+          "importance_pct": "10.6%"
         },
         {
           "rank": 5,
           "param": "num_leaves",
-          "importance": 0.045,
-          "importance_pct": "4.5%"
+          "importance": 0.028,
+          "importance_pct": "2.8%"
         },
         {
           "rank": 6,
-          "param": "reg_lambda",
-          "importance": 0.0166,
-          "importance_pct": "1.7%"
+          "param": "colsample_bytree",
+          "importance": 0.0266,
+          "importance_pct": "2.7%"
         },
         {
           "rank": 7,
-          "param": "scale_pos_weight",
-          "importance": 0.0118,
-          "importance_pct": "1.2%"
+          "param": "subsample",
+          "importance": 0.0158,
+          "importance_pct": "1.6%"
         },
         {
           "rank": 8,
-          "param": "reg_alpha",
-          "importance": 0.011,
-          "importance_pct": "1.1%"
+          "param": "min_child_samples",
+          "importance": 0.0136,
+          "importance_pct": "1.4%"
         },
         {
           "rank": 9,
-          "param": "max_depth",
-          "importance": 0.0019,
-          "importance_pct": "0.2%"
+          "param": "reg_lambda",
+          "importance": 0.0061,
+          "importance_pct": "0.6%"
         }
       ]
     }
@@ -125,144 +125,144 @@
   "XGBoost": {
     "model_type": "XGBoost",
     "tuned_hyperparams": {
-      "n_estimators": 101,
-      "learning_rate": 0.08548553159835647,
-      "scale_pos_weight": 130.59614823715435,
-      "max_depth": 4,
-      "min_child_weight": 26.154794880589815,
-      "subsample": 0.6922871902397985,
-      "colsample_bytree": 0.6425374365382767,
-      "reg_alpha": 4.137988554524817,
-      "reg_lambda": 0.026215181521164376
+      "n_estimators": 394,
+      "learning_rate": 0.03191239504338201,
+      "scale_pos_weight": 82.31182878795461,
+      "max_depth": 3,
+      "min_child_weight": 44.09906111833131,
+      "subsample": 0.8629190412287713,
+      "colsample_bytree": 0.5735827813992187,
+      "reg_alpha": 0.22372500440699092,
+      "reg_lambda": 0.0060200887001519736
     },
-    "best_value(val PR-AUC)": 0.9940925992462692,
-    "val_lift_top1%": 96.4,
+    "best_value(val PR-AUC)": 0.968901808617603,
+    "val_lift_top1%": 91.72,
     "hyperparameter_importance_ranked(val PR-AUC 기준, fANOVA, 순위·비율순)": [
       {
         "rank": 1,
-        "param": "max_depth",
-        "importance": 0.2966,
-        "importance_pct": "29.7%"
+        "param": "learning_rate",
+        "importance": 0.3505,
+        "importance_pct": "35.1%"
       },
       {
         "rank": 2,
         "param": "colsample_bytree",
-        "importance": 0.2769,
-        "importance_pct": "27.7%"
+        "importance": 0.2124,
+        "importance_pct": "21.2%"
       },
       {
         "rank": 3,
-        "param": "learning_rate",
-        "importance": 0.1807,
-        "importance_pct": "18.1%"
+        "param": "reg_alpha",
+        "importance": 0.1924,
+        "importance_pct": "19.2%"
       },
       {
         "rank": 4,
-        "param": "subsample",
-        "importance": 0.0947,
-        "importance_pct": "9.5%"
+        "param": "scale_pos_weight",
+        "importance": 0.1485,
+        "importance_pct": "14.8%"
       },
       {
         "rank": 5,
-        "param": "reg_alpha",
-        "importance": 0.08,
-        "importance_pct": "8.0%"
-      },
-      {
-        "rank": 6,
         "param": "min_child_weight",
-        "importance": 0.0358,
-        "importance_pct": "3.6%"
-      },
-      {
-        "rank": 7,
-        "param": "scale_pos_weight",
-        "importance": 0.0227,
-        "importance_pct": "2.3%"
-      },
-      {
-        "rank": 8,
-        "param": "reg_lambda",
-        "importance": 0.0126,
-        "importance_pct": "1.3%"
-      }
-    ],
-    "n_trials": 50,
-    "base_scale_pos_weight(참고용, 실제 데이터 neg/pos 비율)": 99.53859964093357
-  },
-  "LightGBM": {
-    "model_type": "LightGBM",
-    "tuned_hyperparams": {
-      "n_estimators": 136,
-      "learning_rate": 0.0351351999000414,
-      "scale_pos_weight": 89.01813837739704,
-      "max_depth": 5,
-      "num_leaves": 29,
-      "min_child_samples": 34,
-      "subsample": 0.7096735738918215,
-      "colsample_bytree": 0.6762286982552375,
-      "reg_alpha": 0.6105600722848871,
-      "reg_lambda": 4.850251482442891
-    },
-    "best_value(val PR-AUC)": 0.9935289691101626,
-    "val_lift_top1%": 97.84,
-    "hyperparameter_importance_ranked(val PR-AUC 기준, fANOVA, 순위·비율순)": [
-      {
-        "rank": 1,
-        "param": "min_child_samples",
-        "importance": 0.4852,
-        "importance_pct": "48.5%"
-      },
-      {
-        "rank": 2,
-        "param": "colsample_bytree",
-        "importance": 0.3208,
-        "importance_pct": "32.1%"
-      },
-      {
-        "rank": 3,
-        "param": "subsample",
-        "importance": 0.0563,
-        "importance_pct": "5.6%"
-      },
-      {
-        "rank": 4,
-        "param": "learning_rate",
-        "importance": 0.0514,
-        "importance_pct": "5.1%"
-      },
-      {
-        "rank": 5,
-        "param": "num_leaves",
-        "importance": 0.045,
-        "importance_pct": "4.5%"
+        "importance": 0.0387,
+        "importance_pct": "3.9%"
       },
       {
         "rank": 6,
-        "param": "reg_lambda",
-        "importance": 0.0166,
-        "importance_pct": "1.7%"
+        "param": "subsample",
+        "importance": 0.034,
+        "importance_pct": "3.4%"
       },
       {
         "rank": 7,
-        "param": "scale_pos_weight",
-        "importance": 0.0118,
-        "importance_pct": "1.2%"
+        "param": "max_depth",
+        "importance": 0.0216,
+        "importance_pct": "2.2%"
       },
       {
         "rank": 8,
-        "param": "reg_alpha",
-        "importance": 0.011,
-        "importance_pct": "1.1%"
-      },
-      {
-        "rank": 9,
-        "param": "max_depth",
+        "param": "reg_lambda",
         "importance": 0.0019,
         "importance_pct": "0.2%"
       }
     ],
     "n_trials": 50,
-    "base_scale_pos_weight(참고용, 실제 데이터 neg/pos 비율)": 99.53859964093357
+    "base_scale_pos_weight(참고용, 실제 데이터 neg/pos 비율)": 95.21993127147766
+  },
+  "LightGBM": {
+    "model_type": "LightGBM",
+    "tuned_hyperparams": {
+      "n_estimators": 742,
+      "learning_rate": 0.014537581209588927,
+      "scale_pos_weight": 118.50294225357963,
+      "max_depth": 3,
+      "num_leaves": 49,
+      "min_child_samples": 28,
+      "subsample": 0.7076381502772758,
+      "colsample_bytree": 0.7737709853615885,
+      "reg_alpha": 4.060495105214679,
+      "reg_lambda": 3.8953789402862684
+    },
+    "best_value(val PR-AUC)": 0.9684896158933954,
+    "val_lift_top1%": 91.03,
+    "hyperparameter_importance_ranked(val PR-AUC 기준, fANOVA, 순위·비율순)": [
+      {
+        "rank": 1,
+        "param": "reg_alpha",
+        "importance": 0.3912,
+        "importance_pct": "39.1%"
+      },
+      {
+        "rank": 2,
+        "param": "max_depth",
+        "importance": 0.3018,
+        "importance_pct": "30.2%"
+      },
+      {
+        "rank": 3,
+        "param": "learning_rate",
+        "importance": 0.1112,
+        "importance_pct": "11.1%"
+      },
+      {
+        "rank": 4,
+        "param": "scale_pos_weight",
+        "importance": 0.1057,
+        "importance_pct": "10.6%"
+      },
+      {
+        "rank": 5,
+        "param": "num_leaves",
+        "importance": 0.028,
+        "importance_pct": "2.8%"
+      },
+      {
+        "rank": 6,
+        "param": "colsample_bytree",
+        "importance": 0.0266,
+        "importance_pct": "2.7%"
+      },
+      {
+        "rank": 7,
+        "param": "subsample",
+        "importance": 0.0158,
+        "importance_pct": "1.6%"
+      },
+      {
+        "rank": 8,
+        "param": "min_child_samples",
+        "importance": 0.0136,
+        "importance_pct": "1.4%"
+      },
+      {
+        "rank": 9,
+        "param": "reg_lambda",
+        "importance": 0.0061,
+        "importance_pct": "0.6%"
+      }
+    ],
+    "n_trials": 50,
+    "base_scale_pos_weight(참고용, 실제 데이터 neg/pos 비율)": 95.21993127147766
   }
 }

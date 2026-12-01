@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "n": 100000,
   "gen_seed": 42,
   "subgroup_ratio_key": "D",
@@ -10,10 +10,10 @@
     "repeat_contact": "mid",
     "num_in_msg": "mid",
     "inner_num_differs": "mid",
-    "msg_official_match": "high",
+    "msg_official_match": "mid",
     "sms_to_call_gap_soph": "mid",
-    "url_rate": "mid",
-    "app_install": "low",
+    "url_rate": "low",
+    "app_install": "high",
     "sequential_callers": "mid",
     "sms_to_call_soph": "high"
   }
