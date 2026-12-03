@@ -51,7 +51,8 @@
         ├── plot_curve.py                 # Track B/C × Raw/Calibrated Learning Curve·Cumulative Lift Curve
         ├── sensitivity_analysis.py       # 파라미터별 민감도/스트레스 분석
         ├── borderline_recheck.py         # -m final 경계선 재확인 (약한 파생 제거·is_global·permutation)
-        └── url_reliability_recheck.py    # is_reliable_url stress의 gain 해석을 permutation으로 재검증
+        ├── url_reliability_recheck.py    # is_reliable_url stress의 gain 해석을 permutation으로 재검증
+        └── rule_baseline.py              # 단순 규칙 기반 기준선(R1·R3)과 XGBoost 비교
 ```
 
 각 파일의 상세 역할과 선언된 함수 목록은 [Structure.md](Structure.md)에 정리돼 있다.

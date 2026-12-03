@@ -33,7 +33,8 @@
         ├── sensitivity_analysis.py
         ├── borderline_recheck.py
         ├── url_reliability_recheck.py
-        └── measure_model_cost.py
+        ├── measure_model_cost.py
+        └── rule_baseline.py
 ```
 
 ---
@@ -837,6 +838,63 @@ permutation importance(단일 split, 2단계):
 
 ---
 
+### `Detection/rule_baseline.py`
+
+역할: 단순 규칙 기반 기준선과 XGBoost(Track B/C, 보정 후)를 **같은 test_set**에서 비교(피드백 2: "단순한 규칙 기반 기준선과 비교를 추가해서 XGBoost를 쓰는 이점을 보여 달라"). 2026-12-03 추가. 기존 파일은 수정하지 않고 import만 함.
+
+실행: `python -X utf8 -m Simulator.Detection.rule_baseline` → `rule_baseline_results/rule_baseline.json`, `rule_baseline.md`.
+
+비교 대상:
+
+- **R1 (Track B·C 공통)**: `in_contacts == 0` AND `number_type` ∈ {070(인터넷전화), 00X(국제)}. 교수님 예시("미저장 번호 + 비신뢰 URL")는 Track C에만 적용되므로, 같은 구조("누가 보냈나" + "번호 자체가 수상한가")를 Track B 변수로 만든 규칙. 데이터로 정하는 값 없음(예/아니오) → PR-AUC·Lift 없음. 위험 대역 기준은 후보 파생 변수 `is_high_risk_number_type` 정의.
+- **R3 (Track별 점수형)**: 피싱 방향이 분명한 행동요소(논문 표 1) 신호를 1점씩 더한 점수 ≥ k이면 피싱. 가중치 없음, NaN은 0점. k는 XGBoost와 같은 방식(`train_eval.evaluate()`와 동일하게 train_sub에서 precision_recall_curve의 F1 최대 지점)으로 정하고 test_set에 고정 적용.
+  - Track B 6개(0~6점): 미저장 번호 / 과거 통화 이력 없음 / 위험 번호 대역(070·00X) / 순차적 복수번호 접촉 / 문자 후 5분 이내 통화(`sms_to_call==1` & `sms_to_call_gap ≤ 5`) / 1분 이내 재연락(`has_repeat_contact==1` & `repeat_gap ≤ 1`). 5분·1분은 후보 파생 변수 `is_rapid_s2c_contact`·`is_zero_gap_repeat`의 기준을 그대로 사용(성능을 보고 정한 값 아님).
+  - Track C 10개(0~10점): 위 6개 + 발신번호-문자 내 번호 불일치 / 문자 내 번호가 대표번호 아님(`is_num_in_msg==1` & `msg_number_official_match==0`) / 비신뢰 URL(`is_url_in_msg==1` & `is_reliable_url==0`) / 앱 설치 유도 링크.
+  - 일부러 넣지 않은 것: 활동 시간대·접촉 개시 채널(피싱 방향이 한쪽으로 분명하지 않음), 파생 변수 4개(위 신호의 조합이라 중복), 신호별 가중치(데이터로 정하면 학습 모델이 되어 "단순 규칙" 비교의 의미가 흐려짐).
+- **XGBoost**: 재학습하지 않고 `calibration_results/final_calibration_compare.json`의 γ(보정 후, 논문 표 5 출처)를 읽음. FN/FP는 precision·recall에서 역산(`-m final` confusion matrix와 일치 확인).
+
+구현 메모:
+
+- 데이터·분할은 `run_final()`과 동일(`get_or_generate_final_dataset()` → `split_data` → train_set에서 `CALIBRATION_VAL_SIZE`만큼 떼고 남은 train_sub에서 임계값 결정). 저장된 parquet을 읽으므로 `build_dataset()`의 프로세스 간 비결정성(`WHITELIST_LIST` 순서) 영향 없음.
+- R3 점수는 정수라 동점이 많아 `train_eval.lift_at_top_k()`(동점을 행 순서대로 자름) 대신 `_tie_aware_lift()`(경계의 동점 구간을 피싱 비율만큼 비례 포함)로 Lift 계산. PR-AUC는 `average_precision_score`(동점을 하나의 임계값으로 처리).
+- json에 신호별 발생률(train_sub, 정상/피싱)과 test 점수 분포를 함께 저장.
+
+#### 결과 (2026-12-03, 15%p 최종 데이터셋, test 30,000건 · 피싱 311건, train_sub 49,000건)
+
+| 방법 | Precision | Recall | F1-score | PR-AUC | Top 5% Lift | 미탐 / 오탐 |
+| --- | --- | --- | --- | --- | --- | --- |
+| R1 (Track B·C 공통) | 0.0223 | 0.0836 | 0.0352 | – | – | 285 / 1,142 |
+| R3 – Track B (6개, k=3) | 0.0590 | 0.4920 | 0.1054 | 0.0401 | 5.93 | 158 / 2,439 |
+| R3 – Track C (10개, k=5) | 0.8485 | 0.3601 | 0.5056 | 0.4654 | 14.68 | 199 / 20 |
+| XGBoost – Track B (보정 후) | 0.9627 | 0.9132 | 0.9373 | 0.9544 | 19.61 | 27 / 11 |
+| XGBoost – Track C (보정 후) | 0.9487 | 0.9518 | 0.9502 | 0.9794 | 19.87 | 15 / 16 |
+
+신호별 발생률(train_sub, 정상 / 피싱):
+
+| 신호 | 정상 | 피싱 |
+| --- | --- | --- |
+| 미저장 번호 | 0.7051 | 0.9921 |
+| 과거 통화 이력 없음 | 0.7036 | 0.9823 |
+| 위험 번호 대역(070·00X) | 0.0422 | 0.0806 |
+| 순차적 복수번호 접촉 | 0.0301 | 0.4460 |
+| 문자 후 5분 이내 통화 | 0.0296 | **0.0039** |
+| 1분 이내 재연락 | 0.0195 | **0.0000** |
+| 발신번호-문자 내 번호 불일치 | 0.0377 | 0.2613 |
+| 문자 내 번호가 대표번호 아님 | 0.0231 | 0.2809 |
+| 비신뢰 URL | 0.0136 | 0.5756 |
+| 앱 설치 유도 링크 | 0.0051 | 0.4892 |
+
+해석:
+
+- XGBoost가 두 규칙보다 크게 우위(같은 Track에서 F1 차이 B 약 0.83, C 약 0.44; Track C 미탐 R3 199건 vs XGBoost 15건).
+- Track B 규칙이 거의 작동하지 않는 이유: 미저장·이력 없음은 정상도 약 70%가 해당(구분력 약함), 위험 대역은 피싱도 8%만 해당(피싱 번호 대부분 010·특번 → R1 recall 0.08). 같은 정보로 XGBoost Track B가 F1 0.94 → 번호 대역 세부 범주·문자→통화 간격·재연락 간격 분포·활동 시간대의 조합에서 단일 조건으로 안 보이는 패턴을 학습 = "XGBoost를 쓰는 이점".
+- Track C 규칙은 구조적 신호(비신뢰 URL 1.4% vs 57.6%, 앱 설치 0.5% vs 48.9%) 덕분에 F1 0.11 → 0.51 → 규칙 기반에서도 구조적 신호가 기여(논문 3.1절 주장 보강).
+- **직관과 반대 방향인 신호 2개**: 문자 후 5분 이내 통화, 1분 이내 재연락은 피싱보다 정상에서 더 자주 나타남. 판결문에서 추출한 피싱 간격이 대체로 길게 생성된 결과(예: 논문 표 3의 "4시간", "약 1일 후 재연락"). 사람이 직관으로 만든 규칙은 틀릴 수 있고 학습 모델은 분포에서 방향을 찾는다는 점으로 쓸 수 있으나, 합성 데이터 생성 방식에 따른 결과라 실제 데이터에서도 그렇다고 단정하면 안 됨.
+- **R3′ 확인(파일 저장 안 함, 1회 실행)**: 위 두 신호를 빼고(train_sub 발생률 기준) k를 다시 정하면 Track B(4개, k=3) P 0.0823 / R 0.4887 / F1 0.1408 / PR-AUC 0.0592 / Lift 8.07 / 미탐·오탐 159/1,696, Track C(8개, k=4) P 0.4784 / R 0.6752 / F1 0.5600 / PR-AUC 0.5110 / Lift 15.02 / 101/229. 규칙을 데이터에 맞게 손봐도 XGBoost와의 격차는 그대로 → 결론이 규칙 설계에 좌우되지 않음.
+- 논문 반영 원칙: 주 비교는 **사전에 정한 R1·R3 그대로**(결과를 보고 규칙을 바꾸면 기준선을 조정했다는 의심을 받음). R3′는 본문 한 문장으로만 언급.
+
+---
+
 ## 결과물 저장 폴더
 
 코드를 실행하면 자동으로 생성되는 폴더들. 소스 코드가 아니라 실행 결과물임.
@@ -853,6 +911,7 @@ permutation importance(단일 split, 2단계):
 | `calibration_results/`             | confidence calibration 관련 산출물. `main.py`: `final_calibration_compare.json`(`calib_compare`). `eval_confidence.py`: `tail_reliability_diagram.png`, `confidence_metrics.json`. | `.gitignore` 처리                                            |
 | `plot_results/`                    | `plot_curve.py` 산출물 — `learning_curve_track{B,C}_{raw,calibrated}.png`, `cumulative_lift_track{B,C}_{raw,calibrated}.png`(총 8개, 보고서에는 이 중 Track C calibrated만 사용).  | `.gitignore` 처리                                            |
 | `model_cost_results/`              | `measure_model_cost.py` 산출물 — `model_cost.json`(상세 수치+측정 환경), `model_cost_table.md`(결과 표), `models/`(측정에 쓴 모델 파일: XGBoost `.json`/`.ubj`, LightGBM `.txt`, sklearn·보정기 포함 `.pkl`). | `.gitignore` 처리                                            |
+| `rule_baseline_results/`           | `rule_baseline.py` 산출물 — `rule_baseline.json`(R1·R3·XGBoost 지표, 신호별 발생률, test 점수 분포), `rule_baseline.md`(비교 표). | `.gitignore` 처리                                            |
 
 ---
 

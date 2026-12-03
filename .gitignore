@@ -31,3 +31,6 @@ model_cost_results/
 
 # γ 기준 permutation importance 재계산 결과물 (permutation_gamma.py 실행하면 로컬에서 다시 생성됨, 커밋 대상 아님)
 permutation_results/
+
+# 규칙 기반 기준선 비교 결과물 (rule_baseline.py 실행하면 로컬에서 다시 생성됨, 커밋 대상 아님)
+rule_baseline_results/
